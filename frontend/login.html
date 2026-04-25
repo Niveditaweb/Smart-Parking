@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Authentication | Smart Parking</title>
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+    <div class="glass-panel" id="auth-box">
+        <h2 id="form-title">Account Login</h2>
+        
+        <input type="text" id="name" placeholder="Full Name" style="display:none;">
+        <input type="email" id="email" placeholder="Email Address">
+        
+        <button id="action-btn" onclick="submitAuth()">Sign In</button>
+        <a href="#" onclick="toggleMode()">Don't have an account? Register here</a>
+    </div>
+
+    <script>
+        let isLogin = true;
+
+        function toggleMode() {
+            isLogin = !isLogin;
+            document.getElementById('name').style.display = isLogin ? 'none' : 'block';
+            document.getElementById('form-title').innerText = isLogin ? 'Account Login' : 'Create Account';
+            document.getElementById('action-btn').innerText = isLogin ? 'Sign In' : 'Register';
+        }
+
+        async function submitAuth() {
+            const email = document.getElementById('email').value;
+            const name = document.getElementById('name').value;
+            
+            const endpoint = isLogin ? 'http://localhost:8080/user/login' : 'http://localhost:8080/user/register';
+            const payload = isLogin ? { email } : { email, name, role: 'STUDENT' };
+
+            try {
+                const response = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                
+                if (response.ok) {
+                    const user = await response.json();
+                    if(user && user.id) {
+                        localStorage.setItem('user', JSON.stringify(user));
+                        window.location.href = 'dashboard.html';
+                    } else {
+                        alert("Authentication failed.");
+                    }
+                } else {
+                    alert('Error communicating with server.');
+                }
+            } catch (err) {
+                console.error(err);
+                alert("Network error.");
+            }
+        }
+    </script>
+</body>
+</html>

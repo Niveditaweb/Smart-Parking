@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Portal | Smart Parking</title>
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+    <div class="header-nav">
+        <button onclick="window.location.href='index.html'">Home</button>
+    </div>
+
+    <div class="glass-panel" style="max-width: 800px; margin-bottom: 20px;">
+        <h2>Slot Management</h2>
+        
+        <div style="display:flex; gap:10px; margin-bottom: 20px;">
+            <select id="citySelect" style="flex:1;" onchange="loadSlots()">
+                <option value="Hubli">Hubli</option>
+                <option value="Dharwad">Dharwad</option>
+                <option value="Gadag">Gadag</option>
+                <option value="Haveri">Haveri</option>
+            </select>
+            <select id="areaSelect" style="flex:1;" onchange="loadSlots()">
+                <option value="Area 1">Area 1</option>
+                <option value="Area 2">Area 2</option>
+                <option value="Area 3">Area 3</option>
+                <option value="Area 4">Area 4</option>
+                <option value="Area 5">Area 5</option>
+                <option value="Area 6">Area 6</option>
+                <option value="Area 7">Area 7</option>
+                <option value="Area 8">Area 8</option>
+                <option value="Area 9">Area 9</option>
+                <option value="Area 10">Area 10</option>
+            </select>
+        </div>
+
+        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; background: rgba(0,0,0,0.1); padding: 15px; border-radius: 8px;">
+            <strong>Add new slot:</strong>
+            <select id="slotType" style="flex:1; margin:0;">
+                <option value="CAR">Car</option>
+                <option value="BIKE">Bike</option>
+            </select>
+            <button onclick="addSlot()" style="margin:0;">Add Slot</button>
+        </div>
+
+        <div id="slots-list" style="margin-top: 20px;">Loading slots...</div>
+    </div>
+
+    <div class="glass-panel" style="max-width: 800px;">
+        <h2>Admin Control Center</h2>
+        <p style="margin-bottom: 20px;">Review and manage parking requests.</p>
+        
+        <div id="bookings-list">
+            Loading requests...
+        </div>
+    </div>
+
+    <script>
+        async function loadBookings() {
+            try {
+                const res = await fetch("http://localhost:8080/admin/bookings");
+                const allBookings = await res.json();
+                
+                const list = document.getElementById('bookings-list');
+                list.innerHTML = '';
+                
+                allBookings.reverse().forEach(b => {
+                    const status = b.status || 'PENDING';
+                    
+                    let actions = '';
+                    if (status === 'PENDING') {
+                        actions = `
+                            <button style="width: auto; padding: 5px 15px; margin-right: 5px; font-size: 14px;" onclick="approve(${b.id})">Approve</button>
+                            <button style="width: auto; padding: 5px 15px; background: #e74c3c; font-size: 14px;" onclick="reject(${b.id})">Reject</button>
+                        `;
+                    }
+                    
+                    list.innerHTML += `
+                        <div class="booking-item ${status.toLowerCase()}">
+                            <div>
+                                <strong>Booking #${b.id}</strong> | User: ${b.user ? b.user.name : 'Unknown'}<br>
+                                <small>Type: ${b.vehicleType || 'N/A'} | Loc: ${b.location || 'N/A'}</small><br>
+                                <small>Duration: ${b.duration || 0} Hrs | Price: ₹${b.price || 0}</small><br>
+                                <span class="badge ${status.toLowerCase()}">${status}</span>
+                            </div>
+                            <div>
+                                ${actions}
+                            </div>
+                        </div>
+                    `;
+                });
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        async function approve(id) {
+            await fetch(`http://localhost:8080/admin/approve/${id}`, { method: 'POST' });
+            loadBookings();
+        }
+
+        async function reject(id) {
+            await fetch(`http://localhost:8080/admin/reject/${id}`, { method: 'POST' });
+            loadBookings();
+            loadSlots(); // refresh slot availability
+        }
+
+        async function loadSlots() {
+            const city = document.getElementById('citySelect').value;
+            const area = document.getElementById('areaSelect').value;
+            try {
+                const res = await fetch("http://localhost:8080/admin/slots");
+                const allSlots = await res.json();
+                
+                const slots = allSlots.filter(s => s.city === city && s.area === area).reverse();
+
+                const list = document.getElementById('slots-list');
+                list.innerHTML = '';
+                slots.forEach(s => {
+                    const statusClass = s.status === 'FREE' ? 'approved' : 'pending';
+                    list.innerHTML += `
+                        <div class="booking-item">
+                            <div>
+                                <strong>Slot #${s.id}</strong> | ${s.type}
+                            </div>
+                            <div style="display: flex; gap: 10px; align-items: center;">
+                                <span class="badge ${statusClass}">${s.status}</span>
+                                <button onclick="deleteSlot(${s.id})" style="background:var(--danger); padding:5px 10px; font-size:12px;">Delete</button>
+                            </div>
+                        </div>
+                    `;
+                });
+            } catch (e) { console.error(e); }
+        }
+
+        async function addSlot() {
+            const city = document.getElementById('citySelect').value;
+            const area = document.getElementById('areaSelect').value;
+            const type = document.getElementById('slotType').value;
+            await fetch("http://localhost:8080/admin/slot", {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ city, area, type })
+            });
+            loadSlots();
+        }
+
+        async function deleteSlot(id) {
+            if(confirm("Delete this slot permanently?")) {
+                await fetch(`http://localhost:8080/admin/slot/${id}`, { method: 'DELETE' });
+                loadSlots();
+            }
+        }
+
+        loadBookings();
+        loadSlots();
+    </script>
+</body>
+</html>

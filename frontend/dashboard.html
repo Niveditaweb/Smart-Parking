@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>User Dashboard | Smart Parking</title>
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+    <div class="header-nav">
+        <button onclick="logout()">Logout</button>
+    </div>
+
+    <div class="glass-panel" style="max-width: 800px;">
+        <h2 id="greeting">Welcome</h2>
+        
+        <select id="vehicleType" style="margin-bottom: 20px;">
+            <option value="CAR">Car</option>
+            <option value="BIKE">Bike</option>
+        </select>
+        
+        <div style="display:flex; gap:10px; margin-bottom: 30px;">
+            <select id="location" style="flex:1;" onchange="loadAvailableAreas()">
+                <option value="">Select a City</option>
+            </select>
+            <select id="areaSelect" style="flex:1;">
+                <option value="">Select an Area</option>
+            </select>
+            <input type="number" id="duration" placeholder="Hours" min="1" style="flex:0.5;">
+        </div>
+
+        <button onclick="requestSlot()" style="margin-bottom: 30px;">Request Parking Slot</button>
+
+        <h3>Your Bookings</h3>
+        <div id="bookings-list">
+            Loading...
+        </div>
+    </div>
+
+    <script>
+        const user = JSON.parse(localStorage.getItem('user'));
+        if (!user) window.location.href = 'login.html';
+
+        document.getElementById('greeting').innerText = `Welcome, ${user.name}`;
+
+        let globalSlots = [];
+
+        async function loadAvailableCities() {
+            try {
+                const res = await fetch("http://localhost:8080/api/slots");
+                globalSlots = await res.json();
+                
+                const cities = [...new Set(globalSlots.map(s => s.city).filter(Boolean))];
+                
+                // Keep the current selection if exists
+                const currentSelection = document.getElementById('location').value;
+                const select = document.getElementById('location');
+                select.innerHTML = '<option value="">Select a City</option>';
+                cities.forEach(city => {
+                    select.innerHTML += `<option value="${city}">${city}</option>`;
+                });
+                if(currentSelection) select.value = currentSelection;
+                
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        function loadAvailableAreas() {
+            const city = document.getElementById('location').value;
+            const areaselect = document.getElementById('areaSelect');
+            areaselect.innerHTML = '<option value="">Select an Area</option>';
+            if(city) {
+                const areas = [...new Set(globalSlots.filter(s => s.city === city).map(s => s.area).filter(Boolean))];
+                areas.forEach(area => {
+                    areaselect.innerHTML += `<option value="${area}">${area}</option>`;
+                });
+            }
+        }
+
+        async function requestSlot() {
+            const vehicleType = document.getElementById('vehicleType').value;
+            const locationPref = document.getElementById('location').value;
+            const areaPref = document.getElementById('areaSelect').value;
+            const duration = document.getElementById('duration').value;
+            
+            if (!locationPref || !areaPref || !duration || duration < 1) {
+                alert("Please specifically enter your preferred City, Area and valid Duration!");
+                return;
+            }
+
+            try {
+                const response = await fetch(`http://localhost:8080/api/book/${user.id}?vehicleType=${vehicleType}&location=${locationPref}&area=${areaPref}&duration=${duration}`, { method: 'POST' });
+                if (response.ok) {
+                    alert("Slot requested successfully! Awaiting Admin Approval.");
+                    loadBookings();
+                } else {
+                    const txt = await response.text();
+                    alert("Failed to request slot: " + txt);
+                }
+            } catch (e) {
+                console.error(e);
+                alert("Network error.");
+            }
+        }
+
+        async function loadBookings() {
+            try {
+                const res = await fetch("http://localhost:8080/admin/bookings");
+                const allBookings = await res.json();
+                const myBookings = allBookings.filter(b => b.user && b.user.id === user.id);
+                
+                const list = document.getElementById('bookings-list');
+                list.innerHTML = '';
+                
+                if (myBookings.length === 0) {
+                    list.innerHTML = '<p>No bookings found.</p>';
+                    return;
+                }
+
+                myBookings.reverse().forEach(b => {
+                    const status = b.status || 'PENDING';
+                    const qrImg = b.qrCode ? `<img src="${b.qrCode}" class="qr-code">` : '';
+                    
+                    list.innerHTML += `
+                        <div class="booking-item ${status.toLowerCase()}">
+                            <div>
+                                <strong>Booking #${b.id}</strong><br>
+                                <small>Type: ${b.vehicleType || 'N/A'} | Loc: ${b.location || 'N/A'}</small><br>
+                                <small>Duration: ${b.duration || 0} Hrs | Price: ₹${b.price || 0}</small><br>
+                                <small>Time: ${b.timeIn ? b.timeIn : 'N/A'}</small><br>
+                                <span class="badge ${status.toLowerCase()}">${status}</span>
+                            </div>
+                            <div>
+                                ${qrImg}
+                            </div>
+                        </div>
+                    `;
+                });
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        function logout() {
+            localStorage.removeItem('user');
+            window.location.href = 'index.html';
+        }
+
+        loadBookings();
+        loadAvailableCities();
+        // Refresh every 5 seconds to get approval updates
+        setInterval(() => {
+            loadBookings();
+            loadAvailableCities();
+        }, 5000);
+    </script>
+</body>
+</html>
